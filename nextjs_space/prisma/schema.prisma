@@ -1,0 +1,125 @@
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+    output = "/home/ubuntu/edutruancy/nextjs_space/node_modules/.prisma/client"
+}
+
+enum UserType {
+  MANAGER
+  STUDENT
+}
+
+enum MessageCategory {
+  MOTIVATION
+  ACADEMIC_DIFFICULTIES
+  PERSONAL_PROBLEMS
+  CONFIDENCE
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  userType  UserType @default(STUDENT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // NextAuth fields
+  Account            Account[]
+  Session            Session[]
+  MessageReply       MessageReply[]
+  UserTrackingToken  UserTrackingToken[]
+}
+
+// Mensagens dos alunos - gestores podem ver o nome do remetente
+model AnonymousMessage {
+  id            String          @id @default(cuid())
+  category      MessageCategory
+  message       String          @db.Text
+  senderName    String?
+  trackingToken String?         @unique
+  createdAt     DateTime        @default(now())
+  replies       MessageReply[]
+
+  @@index([category])
+  @@index([createdAt])
+  @@index([trackingToken])
+}
+
+model MessageReply {
+  id        String           @id @default(cuid())
+  content   String           @db.Text
+  authorId  String
+  author    User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  messageId String
+  message   AnonymousMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  createdAt DateTime         @default(now())
+
+  @@index([messageId])
+}
+
+// Vincula tokens de rastreio ao usuário para persistir histórico entre sessões
+model UserTrackingToken {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trackingToken String   @unique
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+}
+
+// Tokens de recuperação de senha
+model PasswordReset {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([token])
+}
+
+// NextAuth models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
